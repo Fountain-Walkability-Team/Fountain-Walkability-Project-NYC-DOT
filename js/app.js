@@ -4,107 +4,55 @@ document.querySelectorAll(".current-year").forEach((node) => {
   node.textContent = new Date().getFullYear();
 });
 
-// Initialize map
-const map = L.map("fountain-map").setView(
-  [40.7128, -74.0060],
-  11
-);
+let protocol = new pmtiles.Protocol();
+maplibregl.addProtocol("pmtiles", protocol.tile);
 
-// NYC basemap
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: '&copy; OpenStreetMap contributors',
-  maxZoom: 19
-}).addTo(map);
-
-// Create map layers
-const fountainLayer = L.layerGroup().addTo(map);
-const eighthLayer = L.layerGroup().addTo(map);
-const quarterLayer = L.layerGroup().addTo(map);
-
-// Load GeoJSON
-async function loadLayer(url, layer, style, isFountain = false) {
-  const response = await fetch(url);
-
-  if (!response.ok) {
-    throw new Error(`Unable to load ${url}`);
-  }
-
-  const data = await response.json();
-
-  L.geoJSON(data, {
-    style: style,
-
-    pointToLayer: (feature, latlng) => {
-      return L.circleMarker(latlng, {
-        radius: 5,
-        fillColor: "#ef3333",
-        color: "#ffffff",
-        weight: 1,
-        fillOpacity: 1
-      });
-    }
-  }).addTo(layer);
-}
-
-// Load all three datasets
-async function initializeMap() {
-  try {
-    await Promise.all([
-      loadLayer(
-        "data/fountains.geojson",
-        fountainLayer,
-        null,
-        true
-      ),
-
-      loadLayer(
-        "data/eighth.geojson",
-        eighthLayer,
-        {
-          color: "#00ff80",
-          weight: 2,
-          opacity: 0.8
-        }
-      ),
-
-      loadLayer(
-        "data/quarter.geojson",
-        quarterLayer,
-        {
-          color: "#262cd6",
-          weight: 2,
-          opacity: 0.7
-        }
-      )
-    ]);
-
-    console.log("All map layers loaded successfully.");
-
-  } catch (error) {
-    console.error("Map loading error:", error);
-  }
-}
-
-initializeMap();
-
-// Independent layer controls
-const layerControls = [
-  ["fountains", fountainLayer],
-  ["eighth", eighthLayer],
-  ["quarter", quarterLayer]
-];
-
-layerControls.forEach(([id, layer]) => {
-  const checkbox = document.getElementById(id);
-
-  if (!checkbox) return;
-
-  checkbox.addEventListener("change", (event) => {
-    if (event.target.checked) {
-      map.addLayer(layer);
-    } else {
-      map.removeLayer(layer);
-    }
-  });
+const map = new maplibregl.Map({
+  container: 'fountain-map',
+  style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+  center: [-73.98, 40.73], // NYC
+  zoom: 10
 });
 
+map.on('load', () => {
+  // 2. Load your single local PMTiles file
+  map.addSource("nyc-data", {
+    type: "vector",
+    url: `pmtiles://${new URL(
+      "./nyc_walksheds.pmtiles",
+      window.location.href
+    ).href}`
+  });
+
+  // 3. Draw the layers from inside that file
+  map.addLayer({
+    'id': 'quarter-layer',
+    'type': 'line',
+    'source': 'nyc-data',
+    'source-layer': 'quarter', // Must match the Python dictionary key
+    'paint': { 'line-color': '#39ff14', 'line-width': 3 }
+  });
+
+  map.addLayer({
+    'id': 'eighth-layer',
+    'type': 'line',
+    'source': 'nyc-data',
+    'source-layer': 'eighth',
+    'paint': { 'line-color': '#00bfff', 'line-width': 3 }
+  });
+
+  map.addLayer({
+    'id': 'fountain-layer',
+    'type': 'circle',
+    'source': 'nyc-data',
+    'source-layer': 'fountains',
+    'paint': { 'circle-color': '#ff0000', 'circle-radius': 5 }
+  });
+
+  // 4. Hook up the checkboxes
+  ['quarter', 'eighth', 'fountains'].forEach(layer => {
+    document.getElementById(`cb-${layer}`).addEventListener('change', function (e) {
+      map.setLayoutProperty(`${layer}-layer`, 'visibility', e.target.checked ? 'visible' : 'none');
+    });
+  });
+});
