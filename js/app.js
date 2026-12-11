@@ -42,7 +42,7 @@ map.on('load', () => {
   });
 
   map.addLayer({
-    'id': 'fountain-layer',
+    'id': 'fountains-layer',
     'type': 'circle',
     'source': 'nyc-data',
     'source-layer': 'fountains',
